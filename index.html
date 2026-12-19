@@ -272,6 +272,14 @@ html[dir="ltr"] .brand h1{letter-spacing:0}
 .totalrow{border:1px solid var(--pink-rule) !important; background:var(--pink-wash); border-radius:10px; padding:6px 10px; margin-top:6px}
 .totalrow label{color:var(--pink-d)}
 .totnote{font-size:11.5px; color:var(--ink-2); line-height:1.8; margin:6px 2px 0}
+.codebox{margin:14px 0 0; border:1.5px solid #2b2b2b; border-radius:12px; padding:8px 10px 10px; background:#fff}
+.codebox .ln{border-bottom:1px solid var(--line); padding:4px 0}
+.codebox .ln label{min-width:88px}
+.codebox .ln input{font-family:ui-monospace, Menlo, Consolas, monospace; letter-spacing:.5px}
+.copycode{margin-top:10px; width:100%; border:1.5px solid var(--pink); background:var(--pink-wash); color:var(--pink-d);
+  font:inherit; font-weight:700; font-size:13.5px; border-radius:10px; padding:9px 12px; cursor:pointer}
+.copycode:active{transform:scale(.99)}
+.copycode.done{background:#E8F5E9; border-color:#2E7D32; color:#1B5E20}
 .totreset{border:0; background:transparent; color:var(--pink-d); font-weight:700; font-size:11.5px; padding:2px 4px; cursor:pointer; text-decoration:underline}
 .row .next{font-weight:700; color:var(--pink-d)}
 
@@ -370,6 +378,10 @@ html[dir="ltr"] .brand h1{letter-spacing:0}
       <div class="ln totalrow"><label>إجمالي الفاتورة</label><input data-k="total" inputmode="decimal"></div>
     </div>
     <div class="totnote" id="totNote">إجمالي الفاتورة بيتحسب من مجموع الموديلات، وتقدر تعدله (خصم أو زيادة).</div>
+    <div class="codebox" id="codeBox">
+      <div class="ln"><label>كود الشحن</label><input data-k="shippingCode" autocomplete="off" spellcheck="false" dir="ltr"></div>
+      <button type="button" class="copycode" id="copyCode">نسخ الكود</button>
+    </div>
   </div>
   <input id="docInput" type="file" accept="image/*" hidden>
 </section>
@@ -483,6 +495,13 @@ const EN = {
   'سعر القطعة': 'Unit price',
   'الخصم %': 'Discount %',
   'المحافظة': 'Governorate',
+  'الحساب': 'Totals',
+  'إجمالي الفاتورة بيتحسب من مجموع الموديلات + سعر الشحن، وتقدر تعدله (خصم أو زيادة).': 'The invoice total is the sum of the model lines + shipping, and you can change it (a discount or an adjustment).',
+  'كود الشحن': 'Shipping code',
+  'نسخ الكود': 'Copy code',
+  'اتنسخ ✓': 'Copied ✓',
+  'مفيش كود': 'No code',
+  'مقدرتش أنسخ': 'Could not copy',
   'موديلات': 'models',
   'موديل واحد': 'one model',
   'القاهرة': 'Cairo',
@@ -1790,8 +1809,8 @@ function langWatch() {
   langObserver.observe(document.body, { childList: true, subtree: true });
 }
 
-const BUILD = 'invoices-v4';
-const APP_VERSION = 4;
+const BUILD = 'invoices-v5';
+const APP_VERSION = 5;
 const NAV_KEY = 'inv.nav';
 let navSaveT = null;
 
@@ -2147,6 +2166,34 @@ async function handleDocFiles(files) {
   }
   saveNow(); renderItems(); spaceWarning();
 }
+
+$('#copyCode').addEventListener('click', async function () {
+  const btn = this;
+  const inp = $('#sheet [data-k="shippingCode"]');
+  const code = inp ? String(inp.value || '').trim() : '';
+  const old = (typeof t === 'function') ? t('نسخ الكود') : 'نسخ الكود';
+  const say = (txt, ok) => {
+    btn.textContent = txt;
+    btn.classList.toggle('done', !!ok);
+    clearTimeout(btn._t);
+    btn._t = setTimeout(() => { btn.textContent = old; btn.classList.remove('done'); }, 1600);
+  };
+  if (!code) { say((typeof t === 'function') ? t('مفيش كود') : 'مفيش كود', false); return; }
+  let ok = false;
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(code); ok = true; } } catch (e) {}
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = code; ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { ta.setSelectionRange(0, code.length); } catch (e) {}
+      ok = document.execCommand('copy');
+      ta.remove();
+    } catch (e) {}
+  }
+  say(ok ? ((typeof t === 'function') ? t('اتنسخ ✓') : 'اتنسخ ✓') : ((typeof t === 'function') ? t('مقدرتش أنسخ') : 'مقدرتش أنسخ'), ok);
+});
 
 /* ---------- invoice PDF (share / save) ---------- */
 const OFFICE_KEY = 'inv.office';
