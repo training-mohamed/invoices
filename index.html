@@ -1764,6 +1764,11 @@ function blankInvoice() {
 }
 const cur = () => invoices.find(c => c.id === currentId) || null;
 
+function logoSrc() {
+  const im = document.querySelector('#home .logo') || document.querySelector('#sheet .logo');
+  return im ? im.src : '';
+}
+
 function esc(s) { return (s == null ? '' : String(s)).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m])); }
 
 function numVal(v) {
@@ -2127,7 +2132,7 @@ async function pdfRenderInvoice(c) {
   }
 
   newPage();
-  const logo = await pdfLoadImg(LOGO_SRC);
+  const logo = await pdfLoadImg(logoSrc());
   if (logo && logo.width) {
     const lw = 150, lh = Math.round(logo.height * lw / logo.width);
     ctx.drawImage(logo, Math.round((W - lw) / 2), y, lw, lh);
@@ -2158,33 +2163,36 @@ async function pdfRenderInvoice(c) {
   let idx = 0;
   for (const it of items) {
     idx++;
-    const hasPhoto = !!it.photo;
-    need(150 + (hasPhoto ? 340 : 0));
+    let img = null;
+    if (it.photo) img = await pdfLoadImg(it.photo);
+    let pw = 0, ph = 0;
+    if (img && img.width) {
+      const sc = Math.min(260 / img.width, 260 / img.height);
+      pw = Math.round(img.width * sc); ph = Math.round(img.height * sc);
+    }
+    const rows = [];
+    const push = (lab, val) => { const v = String(val == null ? '' : val).trim(); if (v) rows.push(lab + ': ' + v); };
+    push('اسم الموديل', it.modelName);
+    push('رقم الموديل', it.modelNumber);
+    push('اللون', it.color);
+    push('المقاس', it.size);
+    push('العدد', it.qty);
+    push('ثمن القطعة', it.unitPrice ? moneyShow(it.unitPrice) : '');
+    const lt = lineTotal(it);
+    const est = 70 + rows.length * 36 + (lt ? 46 : 0) + (ph ? ph + 16 : 0) + 30;
+    need(est);
     const top = y;
     para('موديل ' + idx, 24, true, '#B00A60');
-    field('اسم الموديل', it.modelName);
-    field('رقم الموديل', it.modelNumber);
-    field('اللون', it.color);
-    field('المقاس', it.size);
-    field('العدد', it.qty);
-    field('ثمن القطعة', it.unitPrice ? moneyShow(it.unitPrice) : '');
-    const lt = lineTotal(it);
+    for (const r of rows) para(r, 21, false);
     if (lt) para('إجمالي السطر: ' + moneyShow(lt), 23, true, '#151515');
-    if (hasPhoto) {
-      const img = await pdfLoadImg(it.photo);
-      if (img && img.width) {
-        const maxW = 300, maxH = 300;
-        const sc = Math.min(maxW / img.width, maxH / img.height);
-        const dw = Math.round(img.width * sc), dh = Math.round(img.height * sc);
-        need(dh + 20);
-        ctx.drawImage(img, W - M - dw, y, dw, dh);
-        ctx.strokeStyle = '#d9cbd3'; ctx.lineWidth = 2; ctx.strokeRect(W - M - dw, y, dw, dh);
-        y += dh + 14;
-      }
+    if (ph) {
+      ctx.drawImage(img, W - M - pw, y, pw, ph);
+      ctx.strokeStyle = '#d9cbd3'; ctx.lineWidth = 2; ctx.strokeRect(W - M - pw, y, pw, ph);
+      y += ph + 14;
     }
     ctx.strokeStyle = '#E79CC2'; ctx.lineWidth = 2;
     ctx.strokeRect(M, top - 10, CW, (y - top) + 18);
-    y += 18;
+    y += 20;
   }
 
   if (String(c.notes || '').trim()) { head('ملاحظات'); para(c.notes, 21, false); }
