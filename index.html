@@ -1688,6 +1688,7 @@ function t(ar) { return LANG === 'en' ? (EN[ar] != null ? EN[ar] : ar) : ar; }
 const ORIG_TEXT = new WeakMap();
 const ORIG_ATTR = new WeakMap();
 function langWalk(root) {
+  if (!root || !root.nodeType) return;
   const skip = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT']);
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, null);
   let n = walker.currentNode;
@@ -1739,7 +1740,7 @@ function langWatch() {
   langObserver = new MutationObserver(muts => {
     if (LANG !== 'en') return;
     for (const m of muts) {
-      m.addedNodes.forEach(nd => { if (nd.nodeType === 1 || nd.nodeType === 3) langWalk(nd.nodeType === 1 ? nd : nd.parentNode); });
+      m.addedNodes.forEach(nd => { const t = nd.nodeType === 1 ? nd : nd.parentNode; if (t && t.nodeType === 1) langWalk(t); });
     }
   });
   langObserver.observe(document.body, { childList: true, subtree: true });
