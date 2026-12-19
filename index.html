@@ -2113,7 +2113,7 @@ async function pdfRenderInvoice(c) {
     ctx.textAlign = al;
     const x = al === 'center' ? W / 2 : (al === 'left' ? M : W - M);
     for (const ch of s.split(String.fromCharCode(10))) {
-      for (const l of pdfLines(ctx, ch, CW)) { need(sz * 1.7); ctx.fillText(l, x, y); y += Math.round(sz * 1.7); }
+      for (const l of pdfLines(ctx, ch, CW)) { need(sz * 1.45); ctx.fillText(l, x, y); y += Math.round(sz * 1.45); }
     }
     ctx.textAlign = 'right';
   }
@@ -2135,7 +2135,7 @@ async function pdfRenderInvoice(c) {
   newPage();
   const logo = await pdfLoadImg(logoSrc());
   if (logo && logo.width) {
-    const lw = 150, lh = Math.round(logo.height * lw / logo.width);
+    const lw = 130, lh = Math.round(logo.height * lw / logo.width);
     ctx.drawImage(logo, Math.round((W - lw) / 2), y, lw, lh);
     y += lh + 12;
   }
@@ -2158,8 +2158,10 @@ async function pdfRenderInvoice(c) {
   field('رقم التليفون 2', c.phone2);
   field('العنوان', c.address);
 
-  head('الموديلات');
   const items = c.items || [];
+  const estOf = it => 60 + 6 * 50 + (lineTotal(it) ? 60 : 0) + (it.photo ? 236 : 0) + 12;
+  if (items.length && (y + 90 + estOf(items[0]) > BOTTOM)) newPage();
+  head('الموديلات');
   if (!items.length) para('مفيش موديلات في الفاتورة دي.', 20, false, '#666');
   let idx = 0;
   for (const it of items) {
@@ -2168,7 +2170,7 @@ async function pdfRenderInvoice(c) {
     if (it.photo) img = await pdfLoadImg(it.photo);
     let pw = 0, ph = 0;
     if (img && img.width) {
-      const sc = Math.min(260 / img.width, 260 / img.height);
+      const sc = Math.min(200 / img.width, 200 / img.height);
       pw = Math.round(img.width * sc); ph = Math.round(img.height * sc);
     }
     const rows = [];
@@ -2180,7 +2182,7 @@ async function pdfRenderInvoice(c) {
     push('العدد', it.qty);
     push('ثمن القطعة', it.unitPrice ? moneyShow(it.unitPrice) : '');
     const lt = lineTotal(it);
-    const est = 70 + rows.length * 36 + (lt ? 46 : 0) + (ph ? ph + 16 : 0) + 30;
+    const est = 60 + rows.length * 50 + (lt ? 60 : 0) + (ph ? ph + 16 : 0) + 12;
     need(est);
     const top = y;
     para('موديل ' + idx, 24, true, '#B00A60');
