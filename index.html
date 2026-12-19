@@ -278,7 +278,7 @@ html[dir="ltr"] .brand h1{letter-spacing:0}
 .item .ib{padding:4px 8px 8px}
 .item .ln label{min-width:78px}
 .itotal{border-bottom:0 !important}
-.itv{flex:1; min-width:0; font-size:14px; font-weight:700; color:var(--pink-d); padding:2px 0}
+.itv{flex:1; min-width:0; font-size:13.5px; padding:2px 0; background:transparent}
 .iphoto{display:flex; gap:8px; align-items:flex-start; margin-top:8px}
 .iphoto .thumb{flex:0 0 auto; width:78px; height:78px; border:1px solid #e0d3da; border-radius:10px; overflow:hidden; background:#faf7f8}
 .iphoto .thumb.empty{background:#f6f0f3}
@@ -474,7 +474,7 @@ const EN = {
   'سعر القطعة': 'Unit price',
   'الموديلات': 'Models',
   '+ إضافة موديل': '+ Add model',
-  'إجمالي السطر': 'Line total',
+  'إجمالي السعر': 'Line total',
   'إجمالي الفاتورة': 'Invoice total',
   'إضافة صورة': 'Add photo',
   'إجمالي الفاتورة بيتحسب من مجموع الموديلات، وتقدر تعدله (خصم أو زيادة).': 'The invoice total is the sum of the model lines, and you can change it (a discount or an adjustment).',
@@ -1941,7 +1941,7 @@ function renderItems() {
       itemRowHTML('المقاس', 'size', it.size) +
       itemRowHTML('العدد', 'qty', it.qty, 'inputmode="numeric"') +
       itemRowHTML('سعر القطعة', 'unitPrice', it.unitPrice, 'inputmode="decimal"') +
-      '<div class="ln itotal"><label>إجمالي السطر</label><span class="itv">' + (moneyShow(lineTotal(it)) || '—') + '</span></div>' +
+      '<div class="ln itotal"><label>إجمالي السعر</label><input class="itv" readonly tabindex="-1" inputmode="decimal" value="' + (moneyShow(lineTotal(it)) || '') + '"></div>' +
       itemPhotoHTML(it) +
       '</div>';
     box.appendChild(el);
@@ -2013,7 +2013,7 @@ $('#itemList').addEventListener('input', e => {
   const it = (c.items || []).find(x => x.id === card.dataset.id); if (!it) return;
   it[inp.dataset.ik] = inp.value;
   const tv = card.querySelector('.itv');
-  if (tv) tv.textContent = moneyShow(lineTotal(it)) || '—';
+  if (tv) tv.value = moneyShow(lineTotal(it)) || '';
   if (recomputeInvoiceTotal(c)) syncTotalInput();
   updateTotals();
   saveSoon();
@@ -2196,7 +2196,7 @@ async function pdfRenderInvoice(c) {
     const top = y;
     para('موديل ' + idx, 24, true, '#B00A60');
     for (const r of rows) para(r, 21, false);
-    if (lt) para('إجمالي السطر: ' + moneyShow(lt), 23, true, '#151515');
+    if (lt) para('إجمالي السعر: ' + moneyShow(lt), 23, true, '#151515');
     if (ph) {
       ctx.drawImage(img, W - M - pw, y, pw, ph);
       ctx.strokeStyle = '#d9cbd3'; ctx.lineWidth = 2; ctx.strokeRect(W - M - pw, y, pw, ph);
