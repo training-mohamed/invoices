@@ -284,6 +284,12 @@ html[dir="ltr"] .brand h1{letter-spacing:0}
 .iphoto .thumb.empty{background:#f6f0f3}
 .iphoto .thumb img{width:100%; height:100%; object-fit:cover; display:block; cursor:pointer}
 .iphoto .pbtns{flex:1; min-width:0; display:flex; flex-wrap:wrap; gap:6px}
+
+.gallery{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px}
+.gitem{position:relative; width:78px; height:78px; border:1px solid #e0d3da; border-radius:10px; overflow:hidden; background:#faf7f8}
+.gitem img{width:100%; height:100%; object-fit:cover; display:block; cursor:pointer}
+.gitem .gx{position:absolute; top:2px; left:2px; width:22px; height:22px; border:0; border-radius:50%; background:rgba(21,21,21,.72); color:#fff; font-size:14px; line-height:1; cursor:pointer; display:grid; place-items:center; padding:0}
+.addphoto{margin-top:8px}
 </style>
 </head>
 <body>
@@ -1404,7 +1410,8 @@ async function applyRestore(incoming) {
   invoices = [];
   for (const c of incoming) {
     if (!c || !c.id) continue;
-    c.photo = c.photo || '';
+    c.items = c.items || [];
+    c.items.forEach(it => { if (!Array.isArray(it.photos)) it.photos = it.photo ? [it.photo] : []; delete it.photo; });
     invoices.push(c); await Store.put(c);
   }
   $('#sheet').hidden = true; $('#home').hidden = false;
@@ -1749,17 +1756,18 @@ function langWatch() {
   langObserver.observe(document.body, { childList: true, subtree: true });
 }
 
-const BUILD = 'invoices-v1';
-const APP_VERSION = 1;
+const BUILD = 'invoices-v2';
+const APP_VERSION = 2;
 const NAV_KEY = 'inv.nav';
 let navSaveT = null;
 
 /* ---------- invoices ---------- */
 let invoices = [], currentId = null, q = '';
 let photoTargetId = null;
+let photoViewIdx = 0;
 
 function blankItem() {
-  return { id: uid(), modelName: '', modelNumber: '', color: '', size: '', qty: '', unitPrice: '', photo: '' };
+  return { id: uid(), modelName: '', modelNumber: '', color: '', size: '', qty: '', unitPrice: '', discount: '', photos: [] };
 }
 function blankInvoice() {
   return { id: uid(), invoiceNumber: '', customerName: '', phone: '', phone2: '', address: '',
@@ -1807,7 +1815,10 @@ function lineTotal(it) {
   const qq = String(it.qty == null ? '' : it.qty).trim();
   const uu = String(it.unitPrice == null ? '' : it.unitPrice).trim();
   if (!qq || !uu) return '';
-  return moneyStr(numVal(qq) * numVal(uu));
+  const gross = numVal(qq) * numVal(uu);
+  const disc = numVal(it.discount);
+  const net = gross - (disc > 0 ? disc : 0);
+  return moneyStr(net > 0 ? net : 0);
 }
 function invoiceSum(c) {
   return (c.items || []).reduce((s, it) => s + numVal(lineTotal(it)), 0);
@@ -1896,7 +1907,7 @@ function updateTotals() {
   const c = cur(); if (!c) return;
   const note = $('#totNote'); if (!note) return;
   if (c.totalEdited) {
-    note.innerHTML = 'الإجمالي اللي انت كتبته هو اللي هيطلع في الفاتورة. ' +
+    note.innerHTML = 'الإجمالي اللي انت كتبته هو اللي هيطلع في الفاتورة، ولو غيرت أي عدد أو سعر أو سعر الشحن هيتحسب تاني لوحده. ' +
       '<button type="button" class="totreset" id="totReset">رجّع الحساب التلقائي</button>';
     const b = $('#totReset');
     if (b) b.addEventListener('click', () => {
@@ -1913,17 +1924,17 @@ function itemRowHTML(label, key, val, attrs) {
   return '<div class="ln"><label>' + label + '</label><input data-ik="' + key + '" ' + (attrs || '') +
     ' value="' + esc(val == null ? '' : val) + '"></div>';
 }
-function itemPhotoHTML(it) {
-  if (!it.photo) {
-    return '<div class="iphoto"><div class="thumb empty"></div><div class="pbtns">' +
-      '<button type="button" class="phbtn" data-photo="' + it.id + '">إضافة صورة</button></div></div>';
-  }
-  return '<div class="iphoto"><div class="thumb"><img alt="صورة الموديل" data-view="' + it.id + '" src="' + it.photo + '"></div>' +
-    '<div class="pbtns">' +
-    '<button type="button" class="phbtn" data-photo="' + it.id + '">تغيير الصورة</button>' +
-    '<button type="button" class="phbtn" data-view="' + it.id + '">تكبير</button>' +
-    '<button type="button" class="phbtn danger" data-delphoto="' + it.id + '">حذف الصورة</button>' +
-    '</div></div>';
+function itemPhotosHTML(it) {
+  const photos = it.photos || [];
+  let h = '<div class="gallery">';
+  photos.forEach((src, i) => {
+    h += '<div class="gitem"><img alt="صورة الموديل" data-view="' + it.id + '" data-i="' + i + '" src="' + src + '">' +
+      '<button type="button" class="gx" data-delphoto="' + it.id + '" data-i="' + i + '" aria-label="حذف الصورة">×</button></div>';
+  });
+  h += '</div>';
+  h += '<button type="button" class="phbtn addphoto" data-photo="' + it.id + '">' +
+    (photos.length ? 'إضافة صورة تانية' : 'إضافة صورة') + '</button>';
+  return h;
 }
 function renderItems() {
   const c = cur(); const box = $('#itemList'); if (!c || !box) return;
@@ -1941,22 +1952,26 @@ function renderItems() {
       itemRowHTML('المقاس', 'size', it.size) +
       itemRowHTML('العدد', 'qty', it.qty, 'inputmode="numeric"') +
       itemRowHTML('سعر القطعة', 'unitPrice', it.unitPrice, 'inputmode="decimal"') +
+      itemRowHTML('الخصم', 'discount', it.discount, 'inputmode="decimal"') +
       '<div class="ln itotal"><label>إجمالي السعر</label><input class="itv" readonly tabindex="-1" inputmode="decimal" value="' + (moneyShow(lineTotal(it)) || '') + '"></div>' +
-      itemPhotoHTML(it) +
+      itemPhotosHTML(it) +
       '</div>';
     box.appendChild(el);
   });
 }
 
-function showViewer(itemId) {
+function showViewer(itemId, idx) {
   const c = cur(); if (!c) return;
   const it = (c.items || []).find(x => x.id === itemId);
-  if (!it || !it.photo) return;
-  $('#viewerImg').src = it.photo;
+  if (!it || !(it.photos || []).length) return;
+  const i = Math.max(0, Math.min((it.photos || []).length - 1, Number(idx) || 0));
+  $('#viewerImg').src = it.photos[i];
   photoTargetId = itemId;
+  photoViewIdx = i;
   navPush();
   $('#viewer').hidden = false;
 }
+
 (function viewerWire() {
   const v = $('#viewer'); if (!v) return;
   const close = () => { v.hidden = true; $('#viewerImg').src = ''; };
@@ -1998,7 +2013,7 @@ $('#sheet').addEventListener('input', e => {
   const c = cur(); if (!c) return;
   c[k] = e.target.value; autoGrow(e.target); saveSoon();
   if (k === 'total') { c.totalEdited = String(e.target.value).trim() !== ''; updateTotals(); }
-  if (k === 'shipping') { if (recomputeInvoiceTotal(c)) syncTotalInput(); updateTotals(); }
+  if (k === 'shipping') { c.totalEdited = false; recomputeInvoiceTotal(c); syncTotalInput(); updateTotals(); }
 });
 $('#sheet').addEventListener('change', e => {
   const k = e.target.dataset.k;
@@ -2014,7 +2029,9 @@ $('#itemList').addEventListener('input', e => {
   it[inp.dataset.ik] = inp.value;
   const tv = card.querySelector('.itv');
   if (tv) tv.value = moneyShow(lineTotal(it)) || '';
-  if (recomputeInvoiceTotal(c)) syncTotalInput();
+  c.totalEdited = false;
+  recomputeInvoiceTotal(c);
+  syncTotalInput();
   updateTotals();
   saveSoon();
 });
@@ -2029,6 +2046,7 @@ $('#itemList').addEventListener('click', async e => {
   const btn = t.closest ? t.closest('[data-del],[data-photo],[data-delphoto],[data-view]') : null;
   if (!btn) return;
   const id = btn.dataset.del || btn.dataset.photo || btn.dataset.delphoto || btn.dataset.view;
+  const idx = Number(btn.dataset.i || 0);
   const it = (c.items || []).find(x => x.id === id);
   if (!it) return;
   if (btn.dataset.del) {
@@ -2038,10 +2056,11 @@ $('#itemList').addEventListener('click', async e => {
     return;
   }
   if (btn.dataset.delphoto) {
-    if (!confirm('تحذف صورة الموديل؟')) return;
-    it.photo = ''; saveNow(); renderItems(); return;
+    if (!confirm('تحذف الصورة دي؟')) return;
+    it.photos = (it.photos || []).filter((_, k) => k !== idx);
+    saveNow(); renderItems(); return;
   }
-  if (btn.dataset.view) { showViewer(id); return; }
+  if (btn.dataset.view) { showViewer(id, idx); return; }
   if (btn.dataset.photo) { photoTargetId = id; navPush(); $('#docChoice').hidden = false; return; }
 });
 
@@ -2069,9 +2088,12 @@ async function handleDocFiles(files) {
   if (!files.length) return;
   const it = (c.items || []).find(x => x.id === photoTargetId) || (c.items || [])[0];
   if (!it) { alert('أضف موديل الأول، وبعدين ضيف صورته.'); return; }
-  const data = await shrink(files[0]);
-  if (!data) { alert('فيه صورة مش اتقرأت. جرب تصورها تاني أو خليها JPG.'); return; }
-  it.photo = data; saveNow(); renderItems(); spaceWarning();
+  it.photos = it.photos || [];
+  for (const f of files) {
+    const data = await shrink(f);
+    if (data) it.photos.push(data);
+  }
+  saveNow(); renderItems(); spaceWarning();
 }
 
 /* ---------- invoice PDF (share / save) ---------- */
@@ -2167,21 +2189,15 @@ async function pdfRenderInvoice(c) {
   field('رقم الهاتف 2', c.phone2);
   field('العنوان', c.address);
 
+  const photoQueue = [];
   const items = c.items || [];
-  const estOf = it => 60 + 6 * 50 + (lineTotal(it) ? 60 : 0) + (it.photo ? 236 : 0) + 12;
+  const estOf = it => 60 + 8 * 50 + (lineTotal(it) ? 60 : 0) + 12;
   if (items.length && (y + 90 + estOf(items[0]) > BOTTOM)) newPage();
   head('الموديلات');
   if (!items.length) para('مفيش موديلات في الفاتورة دي.', 20, false, '#666');
   let idx = 0;
   for (const it of items) {
     idx++;
-    let img = null;
-    if (it.photo) img = await pdfLoadImg(it.photo);
-    let pw = 0, ph = 0;
-    if (img && img.width) {
-      const sc = Math.min(200 / img.width, 200 / img.height);
-      pw = Math.round(img.width * sc); ph = Math.round(img.height * sc);
-    }
     const rows = [];
     const push = (lab, val) => { const v = String(val == null ? '' : val).trim(); if (v) rows.push(lab + ': ' + v); };
     push('اسم الموديل', it.modelName);
@@ -2190,21 +2206,18 @@ async function pdfRenderInvoice(c) {
     push('المقاس', it.size);
     push('العدد', it.qty);
     push('سعر القطعة', it.unitPrice ? moneyShow(it.unitPrice) : '');
+    push('الخصم', it.discount ? moneyShow(it.discount) : '');
     const lt = lineTotal(it);
-    const est = 60 + rows.length * 50 + (lt ? 60 : 0) + (ph ? ph + 16 : 0) + 12;
+    const est = 60 + rows.length * 50 + (lt ? 60 : 0) + 12;
     need(est);
     const top = y;
     para('موديل ' + idx, 24, true, '#B00A60');
     for (const r of rows) para(r, 21, false);
     if (lt) para('إجمالي السعر: ' + moneyShow(lt), 23, true, '#151515');
-    if (ph) {
-      ctx.drawImage(img, W - M - pw, y, pw, ph);
-      ctx.strokeStyle = '#d9cbd3'; ctx.lineWidth = 2; ctx.strokeRect(W - M - pw, y, pw, ph);
-      y += ph + 14;
-    }
     ctx.strokeStyle = '#E79CC2'; ctx.lineWidth = 2;
     ctx.strokeRect(M, top - 10, CW, (y - top) + 18);
-    y += 20;
+    y += 22;
+    for (const src of (it.photos || [])) photoQueue.push({ src: src, model: idx });
   }
 
   if (String(c.notes || '').trim()) { head('ملاحظات'); para(c.notes, 21, false); }
@@ -2223,6 +2236,20 @@ async function pdfRenderInvoice(c) {
   ctx.fillText('إجمالي الفاتورة: ' + totalTxt, W - M - 24, y + 30);
   ctx.textAlign = 'right';
   y += boxH + 20;
+
+  for (const q of photoQueue) {
+    const img = await pdfLoadImg(q.src);
+    if (!img || !img.width) continue;
+    newPage();
+    const pad = 44;
+    const maxW = W - 2 * pad, maxH = H - 2 * pad - 70;
+    const sc = Math.min(maxW / img.width, maxH / img.height);
+    const dw = Math.round(img.width * sc), dh = Math.round(img.height * sc);
+    const dx = Math.round((W - dw) / 2);
+    const dy = Math.round((H - 70 - dh) / 2) + 10;
+    ctx.drawImage(img, dx, dy, dw, dh);
+    ctx.strokeStyle = '#d9cbd3'; ctx.lineWidth = 2; ctx.strokeRect(dx, dy, dw, dh);
+  }
 
   const today = fmtD(todayISO());
   pages.forEach((p, i) => {
@@ -2347,7 +2374,10 @@ function diagLine(canShare) {
   try { invoices = await Store.all(); } catch (e) { invoices = []; }
   invoices.forEach(c => {
     c.items = c.items || [];
-    c.items.forEach(it => { if (it.photo == null) it.photo = ''; });
+    c.items.forEach(it => {
+      if (!Array.isArray(it.photos)) it.photos = it.photo ? [it.photo] : [];
+      delete it.photo;
+    });
     if (c.total == null) c.total = '';
   });
   try { history.replaceState({ lc: 0 }, ''); } catch (e) {}
