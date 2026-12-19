@@ -1790,8 +1790,8 @@ function langWatch() {
   langObserver.observe(document.body, { childList: true, subtree: true });
 }
 
-const BUILD = 'invoices-v3';
-const APP_VERSION = 3;
+const BUILD = 'invoices-v4';
+const APP_VERSION = 4;
 const NAV_KEY = 'inv.nav';
 let navSaveT = null;
 
@@ -2186,16 +2186,17 @@ async function pdfRenderInvoice(c) {
   }
   function need(h) { if (y + h > BOTTOM) newPage(); }
   function setFont(size, bold) { ctx.font = (bold ? '700 ' : '400 ') + size + 'px Tahoma, "Segoe UI", "Noto Naskh Arabic", Arial, sans-serif'; }
-  function para(text, size, bold, color, align) {
+  function para(text, size, bold, color, align, maxw) {
     const s = String(text == null ? '' : text);
     if (!s.trim()) return;
     const sz = Math.round(size * 1.55);
     setFont(sz, bold); ctx.fillStyle = color || '#151515';
     const al = align || 'right';
     ctx.textAlign = al;
+    const wrapW = maxw && maxw > 120 ? maxw : CW;
     const x = al === 'center' ? W / 2 : (al === 'left' ? M : W - M);
     for (const ch of s.split(String.fromCharCode(10))) {
-      for (const l of pdfLines(ctx, ch, CW)) { need(sz * 1.45); ctx.fillText(l, x, y); y += Math.round(sz * 1.45); }
+      for (const l of pdfLines(ctx, ch, wrapW)) { need(sz * 1.45); ctx.fillText(l, x, y); y += Math.round(sz * 1.45); }
     }
     ctx.textAlign = 'right';
   }
@@ -2261,16 +2262,33 @@ async function pdfRenderInvoice(c) {
     push('سعر القطعة', it.unitPrice ? moneyShow(it.unitPrice) : '');
     push('الخصم', String(it.discount == null ? '' : it.discount).trim() ? discPct(it.discount) + '%' : '');
     const lt = lineTotal(it);
-    const est = 60 + rows.length * 50 + (lt ? 60 : 0) + 12;
+    const srcs = (it.photos || []).filter(Boolean);
+    const thumb = srcs.length ? await pdfLoadImg(srcs[0]) : null;
+    const thumbOK = !!(thumb && thumb.width);
+    const TW = 140, TGAP = 18;
+    const wrapW = thumbOK ? CW - TW - TGAP - 8 : 0;
+    const textEst = 60 + rows.length * 50 + (lt ? 60 : 0) + 12;
+    const est = Math.max(textEst, thumbOK ? TW + 40 : 0);
     need(est);
     const top = y;
-    para('موديل ' + idx, 24, true, '#B00A60');
-    for (const r of rows) para(r, 21, false);
-    if (lt) para('إجمالي السعر: ' + moneyShow(lt), 23, true, '#151515');
+    if (thumbOK) {
+      const boxW = TW, boxH = 140;
+      const tx = M + 14, ty = top - 6;
+      const sc2 = Math.min(boxW / thumb.width, boxH / thumb.height);
+      const dw = Math.round(thumb.width * sc2), dh = Math.round(thumb.height * sc2);
+      ctx.drawImage(thumb, tx + Math.round((boxW - dw) / 2), ty + Math.round((boxH - dh) / 2), dw, dh);
+      ctx.strokeStyle = '#d9cbd3'; ctx.lineWidth = 2; ctx.strokeRect(tx, ty, boxW, boxH);
+    }
+    para('موديل ' + idx, 24, true, '#B00A60', 'right', wrapW);
+    for (const r of rows) para(r, 21, false, null, 'right', wrapW);
+    if (lt) para('إجمالي السعر: ' + moneyShow(lt), 23, true, '#151515', 'right', wrapW);
+    const boxTop = top - 10;
+    const boxBot = Math.max(y + 8, thumbOK ? top - 6 + 140 + 8 : 0);
     ctx.strokeStyle = '#E79CC2'; ctx.lineWidth = 2;
-    ctx.strokeRect(M, top - 10, CW, (y - top) + 18);
+    ctx.strokeRect(M, boxTop, CW, boxBot - boxTop);
+    y = boxBot;
     y += 22;
-    for (const src of (it.photos || [])) photoQueue.push({ src: src, model: idx });
+    srcs.forEach((src, si) => photoQueue.push({ src: src, model: idx, n: si + 1, total: srcs.length }));
   }
 
   if (String(c.notes || '').trim()) { head('ملاحظات'); para(c.notes, 21, false); }
@@ -2295,11 +2313,15 @@ async function pdfRenderInvoice(c) {
     if (!img || !img.width) continue;
     newPage();
     const pad = 44;
-    const maxW = W - 2 * pad, maxH = H - 2 * pad - 70;
-    const sc = Math.min(maxW / img.width, maxH / img.height);
+    const lab = 'موديل ' + q.model + (q.total > 1 && q.n > 1 ? ' - صورة ' + q.n : '');
+    para(lab, 26, true, '#B00A60', 'center');
+    const topY = y + 6;
+    const availH = BOTTOM - topY - 6;
+    const maxW = W - 2 * pad;
+    const sc = Math.min(maxW / img.width, availH / img.height);
     const dw = Math.round(img.width * sc), dh = Math.round(img.height * sc);
     const dx = Math.round((W - dw) / 2);
-    const dy = Math.round((H - 70 - dh) / 2) + 10;
+    const dy = Math.round(topY + (availH - dh) / 2);
     ctx.drawImage(img, dx, dy, dw, dh);
     ctx.strokeStyle = '#d9cbd3'; ctx.lineWidth = 2; ctx.strokeRect(dx, dy, dw, dh);
   }
