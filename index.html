@@ -1305,7 +1305,7 @@ function backupState() {
     if (invoices.length && days >= 7) {
       nudge.hidden = false;
       nudge.innerHTML = '<b>' + (ts ? 'بقالك ' + Math.floor(days) + ' يوم من غير نسخة احتياطية' : 'معملتش نسخة احتياطية لسه') + '</b><br>' +
-        'دوس على 🔔 فوق ← «نسخة احتياطية» عشان تحفظ كل الملفات في ملف واحد على تليفونك أو على درايف.';
+        'دوس على زر الإعدادات فوق ← «نسخة احتياطية» عشان تحفظ كل الفواتير في ملف واحد على تليفونك أو على درايف.';
     } else nudge.hidden = true;
   }
   if (typeof backupLabels === 'function') backupLabels();
